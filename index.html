@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>FARMERS CHOICE - 3x Daily Milking Tracker</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    
+    <style>
+        @media (max-width: 640px) {
+            .mobile-stack { flex-direction: column; }
+            .stats-card { padding: 1rem !important; }
+        }
+        
+        .page {
+            transition: opacity 0.3s ease-in-out;
+        }
+        
+        .milking-card-morning {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+        
+        .milking-card-noon {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        }
+        
+        .milking-card-evening {
+            background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+        }
+        
+        .alert-toast {
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+            transition: all 0.3s ease;
+        }
+        
+        /* Loading spinner */
+        .loading-spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Connection status indicator */
+        .connection-status {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 1000;
+            background: rgba(0,0,0,0.7);
+            padding: 8px 15px;
+            border-radius: 20px;
+            color: white;
+            font-size: 12px;
+            backdrop-filter: blur(5px);
+        }
+        
+        .connection-status.online {
+            background: rgba(34, 197, 94, 0.9);
+        }
+        
+        .connection-status.offline {
+            background: rgba(239, 68, 68, 0.9);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-green-50">
+    
+    <!-- Connection Status Indicator -->
+    <div id="connectionStatus" class="connection-status offline">
+        <i class="fas fa-circle-notch fa-spin mr-1"></i> Connecting...
+    </div>
+    
+    <div class="max-w-7xl mx-auto px-4 py-6 md:py-8">
+        <!-- Header -->
+        <div class="bg-white rounded-2xl shadow-lg mb-6 p-6">
+            <div class="flex justify-between items-center flex-wrap gap-4">
+                <div>
+                    <h1 class="text-3xl md:text-4xl font-bold bg-gradient-to-r from-blue-600 to-green-600 bg-clip-text text-transparent">
+                        <i class="fas fa-tractor text-green-600 mr-2"></i>
+                        FARMERS CHOICE
+                    </h1>
+                    <p class="text-gray-600 mt-1">3x Daily Milking Tracker (5AM | 12PM | 7PM)</p>
+                </div>
+                <div class="text-right">
+                    <div class="text-sm text-gray-500">Current Week</div>
+                    <div class="text-xl font-semibold text-gray-700" id="currentWeekRange"></div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Navigation -->
+        <div class="bg-white rounded-xl shadow-md mb-6 overflow-x-auto">
+            <div class="flex border-b border-gray-200">
+                <button onclick="showPage('dashboard')" id="tab-dashboard" class="nav-tab active flex-1 px-6 py-4 text-center font-semibold transition-all border-b-2 border-blue-500 text-blue-600">
+                    <i class="fas fa-chart-line mr-2"></i> Dashboard
+                </button>
+                <button onclick="showPage('entry')" id="tab-entry" class="nav-tab flex-1 px-6 py-4 text-center font-semibold transition-all text-gray-600 hover:text-blue-600">
+                    <i class="fas fa-tasks mr-2"></i> Milk Entry
+                </button>
+                <button onclick="showPage('weekly')" id="tab-weekly" class="nav-tab flex-1 px-6 py-4 text-center font-semibold transition-all text-gray-600 hover:text-blue-600">
+                    <i class="fas fa-calendar-week mr-2"></i> Weekly Stats
+                </button>
+                <button onclick="showPage('history')" id="tab-history" class="nav-tab flex-1 px-6 py-4 text-center font-semibold transition-all text-gray-600 hover:text-blue-600">
+                    <i class="fas fa-history mr-2"></i> Cow History
+                </button>
+                <button onclick="showPage('cows')" id="tab-cows" class="nav-tab flex-1 px-6 py-4 text-center font-semibold transition-all text-gray-600 hover:text-blue-600">
+                    <i class="fas fa-paw mr-2"></i> Manage Cows
+                </button>
+            </div>
+        </div>
+        
+        <!-- Page 1: DASHBOARD -->
+        <div id="dashboard-page" class="page">
+            <div class="p-0">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="milking-card-morning rounded-xl shadow-lg p-6 text-white stat-card">
+                        <div class="flex justify-between items-start">
+                            <div><i class="fas fa-sun text-3xl mb-2"></i><h3 class="text-xl font-bold">Morning Milking</h3><p class="text-sm opacity-90">5:00 AM</p></div>
+                            <p class="text-3xl font-bold" id="morningTotal">0</p>
+                        </div>
+                        <p class="text-sm mt-2">kg today</p>
+                        <div class="mt-3"><div class="w-full bg-white/20 rounded-full h-2"><div id="morningProgress" class="bg-white h-2 rounded-full" style="width: 0%"></div></div></div>
+                    </div>
+                    <div class="milking-card-noon rounded-xl shadow-lg p-6 text-white stat-card">
+                        <div class="flex justify-between items-start">
+                            <div><i class="fas fa-cloud-sun text-3xl mb-2"></i><h3 class="text-xl font-bold">Noon Milking</h3><p class="text-sm opacity-90">12:00 PM</p></div>
+                            <p class="text-3xl font-bold" id="noonTotal">0</p>
+                        </div>
+                        <p class="text-sm mt-2">kg today</p>
+                        <div class="mt-3"><div class="w-full bg-white/20 rounded-full h-2"><div id="noonProgress" class="bg-white h-2 rounded-full" style="width: 0%"></div></div></div>
+                    </div>
+                    <div class="milking-card-evening rounded-xl shadow-lg p-6 text-white stat-card">
+                        <div class="flex justify-between items-start">
+                            <div><i class="fas fa-moon text-3xl mb-2"></i><h3 class="text-xl font-bold">Evening Milking</h3><p class="text-sm opacity-90">7:00 PM</p></div>
+                            <p class="text-3xl font-bold" id="eveningTotal">0</p>
+                        </div>
+                        <p class="text-sm mt-2">kg today</p>
+                        <div class="mt-3"><div class="w-full bg-white/20 rounded-full h-2"><div id="eveningProgress" class="bg-white h-2 rounded-full" style="width: 0%"></div></div></div>
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-xl shadow-md p-6 mb-8">
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-center">
+                        <div><p class="text-gray-500 text-sm">Total Today</p><p class="text-3xl font-bold text-blue-600" id="dailyTotal">0</p><p class="text-xs text-gray-400">kilograms</p></div>
+                        <div><p class="text-gray-500 text-sm">Average Per Cow</p><p class="text-3xl font-bold text-green-600" id="dailyAvg">0</p><p class="text-xs text-gray-400">kg/cow</p></div>
+                        <div><p class="text-gray-500 text-sm">Cows Milked</p><p class="text-3xl font-bold text-purple-600" id="cowsMilkedCount">0</p><p class="text-xs text-gray-400">out of <span id="totalCowsCount">0</span></p></div>
+                        <div><p class="text-gray-500 text-sm">Top Producer</p><p class="text-xl font-bold text-orange-600" id="topCowName">-</p><p class="text-xs text-gray-400"><span id="topCowYield">0</span> kg today</p></div>
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-xl shadow-md p-6 mb-8">
+                    <h3 class="font-bold text-lg mb-4"><i class="fas fa-chart-line text-blue-500 mr-2"></i> Daily Production Trend (This Week)</h3>
+                    <canvas id="weeklyTrendChart" height="200"></canvas>
+                </div>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white rounded-xl shadow-md p-6">
+                        <h3 class="font-bold text-lg mb-4"><i class="fas fa-chart-bar text-green-500 mr-2"></i> Milking Session Comparison</h3>
+                        <canvas id="sessionComparisonChart" height="250"></canvas>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-md p-6">
+                        <h3 class="font-bold text-lg mb-4"><i class="fas fa-exclamation-triangle text-red-500 mr-2"></i> Low Yield Alerts (&lt;15kg/day)</h3>
+                        <div id="lowYieldAlerts" class="space-y-2 max-h-64 overflow-y-auto"><p class="text-gray-500 text-center py-4">No low yield alerts</p></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Page 2: MILK ENTRY -->
+        <div id="entry-page" class="page hidden">
+            <div class="bg-white rounded-xl shadow-md p-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6"><i class="fas fa-clipboard-list text-green-600 mr-2"></i> Record 3x Daily Milking</h2>
+                
+                <!-- Quick Entry -->
+                <div class="border-b border-gray-200 pb-6 mb-6">
+                    <h3 class="font-semibold text-lg mb-4">Quick Entry - Single Cow</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Select Cow</label>
+                            <select id="entryCowSelect" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                                <option value="">Select a cow...</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Date</label>
+                            <input type="date" id="entryDate" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                        <div class="bg-orange-50 p-4 rounded-lg">
+                            <label class="block text-sm font-medium text-gray-700 mb-2"><i class="fas fa-sun text-orange-500 mr-1"></i> Morning (5 AM)</label>
+                            <input type="number" id="morningKg" step="0.5" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="0.0 kg">
+                        </div>
+                        <div class="bg-blue-50 p-4 rounded-lg">
+                            <label class="block text-sm font-medium text-gray-700 mb-2"><i class="fas fa-cloud-sun text-blue-500 mr-1"></i> Noon (12 PM)</label>
+                            <input type="number" id="noonKg" step="0.5" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="0.0 kg">
+                        </div>
+                        <div class="bg-indigo-50 p-4 rounded-lg">
+                            <label class="block text-sm font-medium text-gray-700 mb-2"><i class="fas fa-moon text-indigo-500 mr-1"></i> Evening (7 PM)</label>
+                            <input type="number" id="eveningKg" step="0.5" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="0.0 kg">
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Notes</label>
+                        <textarea id="entryNotes" rows="2" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="Health notes, behavior changes, etc."></textarea>
+                    </div>
+                    
+                    <div class="mt-6">
+                        <button onclick="saveMilkRecord()" class="bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 transition">
+                            <i class="fas fa-save mr-2"></i> Save Record
+                        </button>
+                        <button onclick="clearEntryForm()" class="bg-gray-300 text-gray-700 px-6 py-3 rounded-lg font-semibold hover:bg-gray-400 transition ml-3">
+                            <i class="fas fa-eraser mr-2"></i> Clear
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Batch Entry -->
+                <div>
+                    <h3 class="font-semibold text-lg mb-4">Batch Entry - All Cows (3 Milkings)</h3>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full bg-white border border-gray-200 rounded-lg">
+                            <thead class="bg-gray-50">
+                                <tr><th class="px-4 py-3 text-left text-sm font-semibold">Cow</th><th class="px-4 py-3 text-left text-sm font-semibold">🌅 5 AM</th><th class="px-4 py-3 text-left text-sm font-semibold">☀️ 12 PM</th><th class="px-4 py-3 text-left text-sm font-semibold">🌙 7 PM</th></tr>
+                            </thead>
+                            <tbody id="batchEntryTable"></tbody>
+                        </table>
+                    </div>
+                    <div class="mt-6">
+                        <button onclick="saveBatchMilk()" class="bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-700 transition">
+                            <i class="fas fa-save mr-2"></i> Save All Cows (Today)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Page 3: WEEKLY STATS -->
+        <div id="weekly-page" class="page hidden">
+            <div class="bg-white rounded-xl shadow-md p-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6"><i class="fas fa-chart-line text-purple-600 mr-2"></i> Weekly Performance Analytics</h2>
+                
+                <div class="mb-6 flex flex-wrap gap-4 items-center">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Select Week</label>
+                        <input type="week" id="weekSelector" class="px-4 py-2 border border-gray-300 rounded-lg">
+                    </div>
+                    <div class="mt-6">
+                        <button onclick="loadWeeklyStats()" class="bg-purple-600 text-white px-6 py-2 rounded-lg hover:bg-purple-700">
+                            <i class="fas fa-chart-simple mr-2"></i> Load Stats
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+                    <div class="bg-gradient-to-r from-blue-500 to-blue-600 rounded-lg p-4 text-white">
+                        <p class="text-sm opacity-90">Total Weekly Production</p>
+                        <p class="text-2xl font-bold" id="weeklyTotal">0</p>
+                        <p class="text-xs">kilograms</p>
+                    </div>
+                    <div class="bg-gradient-to-r from-green-500 to-green-600 rounded-lg p-4 text-white">
+                        <p class="text-sm opacity-90">Daily Average</p>
+                        <p class="text-2xl font-bold" id="weeklyDailyAvg">0</p>
+                        <p class="text-xs">kg/day</p>
+                    </div>
+                    <div class="bg-gradient-to-r from-orange-500 to-orange-600 rounded-lg p-4 text-white">
+                        <p class="text-sm opacity-90">Best Day</p>
+                        <p class="text-xl font-bold" id="weeklyBestDay">-</p>
+                        <p class="text-xs" id="weeklyBestAmount">0 kg</p>
+                    </div>
+                    <div class="bg-gradient-to-r from-red-500 to-red-600 rounded-lg p-4 text-white">
+                        <p class="text-sm opacity-90">Week-over-Week Change</p>
+                        <p class="text-2xl font-bold" id="weeklyChange">0%</p>
+                        <p class="text-xs">vs last week</p>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                    <div><h3 class="font-bold text-lg mb-3">Daily Production (7 Days)</h3><canvas id="weeklyBarChart" height="250"></canvas></div>
+                    <div><h3 class="font-bold text-lg mb-3">Milking Session Distribution</h3><canvas id="weeklyPieChart" height="250"></canvas></div>
+                </div>
+                
+                <div>
+                    <h3 class="font-bold text-lg mb-3"><i class="fas fa-trophy text-yellow-500 mr-2"></i> Top Performing Cows This Week</h3>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full bg-white border border-gray-200 rounded-lg">
+                            <thead class="bg-gray-50"><tr><th class="px-4 py-3 text-left">Rank</th><th class="px-4 py-3 text-left">Cow</th><th class="px-4 py-3 text-left">Tag</th><th class="px-4 py-3 text-left">Weekly Total (kg)</th><th class="px-4 py-3 text-left">Daily Average</th><tr></thead>
+                            <tbody id="topCowsTable"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Page 4: COW HISTORY -->
+        <div id="history-page" class="page hidden">
+            <div class="bg-white rounded-xl shadow-md p-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6"><i class="fas fa-chart-line text-purple-600 mr-2"></i> Individual Cow Performance</h2>
+                <div class="mb-6">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Select Cow</label>
+                    <select id="historyCowSelect" class="w-full md:w-96 px-4 py-2 border border-gray-300 rounded-lg">
+                        <option value="">Choose a cow...</option>
+                    </select>
+                </div>
+                <div id="cowHistoryDisplay"><div class="text-center text-gray-500 py-12"><i class="fas fa-cow text-4xl mb-3 opacity-50"></i><p>Select a cow to view production history</p></div></div>
+            </div>
+        </div>
+        
+        <!-- Page 5: MANAGE COWS -->
+        <div id="cows-page" class="page hidden">
+            <div class="bg-white rounded-xl shadow-md p-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6"><i class="fas fa-users text-green-600 mr-2"></i> Manage Herd</h2>
+                <div class="bg-green-50 rounded-lg p-4 mb-6">
+                    <h3 class="font-semibold text-lg mb-3">Add New Cow</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <input type="text" id="newCowName" placeholder="Cow Name" class="px-4 py-2 border rounded-lg">
+                        <input type="text" id="newCowTag" placeholder="Tag Number" class="px-4 py-2 border rounded-lg">
+                        <input type="date" id="newCowBirth" class="px-4 py-2 border rounded-lg">
+                    </div>
+                    <div class="mt-3">
+                        <button onclick="addNewCow()" class="bg-green-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-green-700">
+                            <i class="fas fa-plus mr-2"></i> Add Cow
+                        </button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full bg-white border border-gray-200 rounded-lg">
+                        <thead class="bg-gray-50"><tr><th class="px-4 py-3 text-left">Tag</th><th class="px-4 py-3 text-left">Name</th><th class="px-4 py-3 text-left">Birth Date</th><th class="px-4 py-3 text-left">Status</th><th class="px-4 py-3 text-left">Actions</th></tr></thead>
+                        <tbody id="cowsList"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2"></div>
+    
+    <!-- FIREBASE INTEGRATION -->
+    <script type="module">
+        // ==============================================
+        // 🔥 ENTER YOUR FIREBASE CONFIGURATION HERE 🔥
+        // ==============================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyCfqqTQhkSVKoB6GDNTwqmQbLAZweDQ1i4",          // REPLACE THIS
+            authDomain: "smartdairy-35f02.firebaseapp.com",  // REPLACE THIS
+            projectId: "smartdairy-35f02",    // REPLACE THIS
+            storageBucket: "smartdairy-35f02.firebasestorage.app", // REPLACE THIS
+            messagingSenderId: "1006719271328", // REPLACE THIS
+            appId: "1:1006719271328:web:2a87a1e233fb66af19e4c5"             // REPLACE THIS
+        };
+        
+        // Import Firebase
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, getDocs, doc, setDoc, deleteDoc, onSnapshot, query, orderBy, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        
+        let db = null;
+        let firebaseConnected = false;
+        let cowsCollection = null;
+        let milkRecordsCollection = null;
+        
+        // Update connection status UI
+        function updateConnectionStatus(connected, message) {
+            const statusDiv = document.getElementById('connectionStatus');
+            if (connected) {
+                statusDiv.className = 'connection-status online';
+                statusDiv.innerHTML = `<i class="fas fa-cloud-upload-alt mr-1"></i> ${message}`;
+            } else {
+                statusDiv.className = 'connection-status offline';
+                statusDiv.innerHTML = `<i class="fas fa-database mr-1"></i> ${message}`;
+            }
+        }
+        
+        // Initialize Firebase
+        try {
+            if (firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("YOUR_")) {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                cowsCollection = collection(db, "cows");
+                milkRecordsCollection = collection(db, "milkRecords");
+                firebaseConnected = true;
+                updateConnectionStatus(true, "Cloud Sync Active");
+                console.log("✅ Firebase connected!");
+            } else {
+                updateConnectionStatus(false, "Offline Mode - Add API Keys");
+                console.log("⚠️ Using offline mode - Add Firebase API keys");
+            }
+        } catch (error) {
+            console.error("Firebase error:", error);
+            updateConnectionStatus(false, "Offline Mode");
+        }
+        
+        // Save cow to Firebase
+        window.saveCowToFirebase = async function(cow) {
+            if (!firebaseConnected || !db) return false;
+            try {
+                await setDoc(doc(db, "cows", cow.id), cow);
+                console.log("Cow saved to Firebase:", cow.name);
+                return true;
+            } catch (error) {
+                console.error("Error saving cow:", error);
+                return false;
+            }
+        };
+        
+        // Save milk record to Firebase
+        window.saveMilkRecordToFirebase = async function(record) {
+            if (!firebaseConnected || !db) return false;
+            try {
+                const recordId = `${record.cowId}_${record.date}`;
+                await setDoc(doc(db, "milkRecords", recordId), record);
+                console.log("Milk record saved to Firebase:", recordId);
+                return true;
+            } catch (error) {
+                console.error("Error saving milk record:", error);
+                return false;
+            }
+        };
+        
+        // Load all cows from Firebase
+        window.loadCowsFromFirebase = async function() {
+            if (!firebaseConnected || !db) return null;
+            try {
+                const querySnapshot = await getDocs(cowsCollection);
+                const cowsList = [];
+                querySnapshot.forEach((doc) => {
+                    cowsList.push({ id: doc.id, ...doc.data() });
+                });
+                console.log(`Loaded ${cowsList.length} cows from Firebase`);
+                return cowsList;
+            } catch (error) {
+                console.error("Error loading cows:", error);
+                return null;
+            }
+        };
+        
+        // Load all milk records from Firebase
+        window.loadMilkRecordsFromFirebase = async function() {
+            if (!firebaseConnected || !db) return null;
+            try {
+                const querySnapshot = await getDocs(milkRecordsCollection);
+                const recordsList = [];
+                querySnapshot.forEach((doc) => {
+                    recordsList.push({ id: doc.id, ...doc.data() });
+                });
+                console.log(`Loaded ${recordsList.length} milk records from Firebase`);
+                return recordsList;
+            } catch (error) {
+                console.error("Error loading milk records:", error);
+                return null;
+            }
+        };
+        
+        // Sync local data to Firebase
+        window.syncToFirebase = async function() {
+            if (!firebaseConnected) {
+                showToast("Firebase not connected. Add API keys first.", "error");
+                return;
+            }
+            
+            showToast("Syncing data to cloud...", "info");
+            let cowsSynced = 0, recordsSynced = 0;
+            
+            // Sync cows
+            for (const cow of window.cows) {
+                if (await window.saveCowToFirebase(cow)) cowsSynced++;
+            }
+            
+            // Sync milk records
+            for (const record of window.milkRecords) {
+                if (await window.saveMilkRecordToFirebase(record)) recordsSynced++;
+            }
+            
+            showToast(`Synced ${cowsSynced} cows and ${recordsSynced} records!`, "success");
+        };
+        
+        // Load from Firebase to local
+        window.loadFromFirebase = async function() {
+            if (!firebaseConnected) {
+                showToast("Firebase not connected. Add API keys first.", "error");
+                return;
+            }
+            
+            showToast("Loading from cloud...", "info");
+            
+            const firebaseCows = await window.loadCowsFromFirebase();
+            const firebaseRecords = await window.loadMilkRecordsFromFirebase();
+            
+            if (firebaseCows && firebaseCows.length > 0) {
+                window.cows = firebaseCows;
+                window.milkRecords = firebaseRecords || window.milkRecords;
+                saveData();
+                refreshDashboard();
+                refreshEntryForms();
+                refreshCowSelectors();
+                refreshCowsList();
+                showToast(`Loaded ${firebaseCows.length} cows and ${firebaseRecords?.length || 0} records!`, "success");
+            } else if (firebaseCows && firebaseCows.length === 0) {
+                showToast("Cloud is empty. Use 'Sync to Cloud' to upload your data.", "info");
+            }
+        };
+        
+        // Set up real-time listeners
+        function setupRealtimeListeners() {
+            if (!firebaseConnected || !db) return;
+            
+            // Listen for cow changes
+            onSnapshot(cowsCollection, (snapshot) => {
+                const updatedCows = [];
+                snapshot.forEach((doc) => {
+                    updatedCows.push({ id: doc.id, ...doc.data() });
+                });
+                if (updatedCows.length > 0) {
+                    window.cows = updatedCows;
+                    saveData();
+                    refreshDashboard();
+                    refreshEntryForms();
+                    refreshCowSelectors();
+                    refreshCowsList();
+                    console.log("Real-time cow update received");
+                }
+            });
+            
+            // Listen for milk record changes
+            onSnapshot(milkRecordsCollection, (snapshot) => {
+                const updatedRecords = [];
+                snapshot.forEach((doc) => {
+                    updatedRecords.push({ id: doc.id, ...doc.data() });
+                });
+                if (updatedRecords.length > 0) {
+                    window.milkRecords = updatedRecords;
+                    saveData();
+                    refreshDashboard();
+                    if (document.getElementById('weekly-page') && !document.getElementById('weekly-page').classList.contains('hidden')) {
+                        loadWeeklyStats();
+                    }
+                    console.log("Real-time milk record update received");
+                }
+            });
+        }
+        
+        // Export Firebase functions to window
+        window.firebaseConnected = () => firebaseConnected;
+        window.syncToFirebase = window.syncToFirebase;
+        window.loadFromFirebase = window.loadFromFirebase;
+        
+        // Initialize real-time listeners if connected
+        if (firebaseConnected) {
+            setupRealtimeListeners();
+        }
+    </script>
+    
+    <script>
+        // ==============================================
+        // MAIN APPLICATION CODE
+        // ==============================================
+        
+        let cows = [
+            { id: "1", name: "Bella", tagNumber: "103", birthDate: "2019-04-12", isActive: true },
+            { id: "2", name: "Daisy", tagNumber: "104", birthDate: "2020-06-15", isActive: true },
+            { id: "3", name: "Rosie", tagNumber: "105", birthDate: "2018-08-20", isActive: true },
+            { id: "4", name: "Buttercup", tagNumber: "106", birthDate: "2021-01-10", isActive: true },
+            { id: "5", name: "Luna", tagNumber: "107", birthDate: "2019-11-05", isActive: true }
+        ];
+        
+        let milkRecords = [
+            { cowId: "1", date: "2025-06-10", morningKg: 5.5, noonKg: 4.0, eveningKg: 6.0, totalKg: 15.5, notes: "" },
+            { cowId: "2", date: "2025-06-10", morningKg: 6.0, noonKg: 4.5, eveningKg: 6.5, totalKg: 17.0, notes: "" },
+            { cowId: "1", date: "2025-06-13", morningKg: 6.0, noonKg: 4.5, eveningKg: 6.5, totalKg: 17.0, notes: "" },
+            { cowId: "2", date: "2025-06-13", morningKg: 6.5, noonKg: 5.0, eveningKg: 7.0, totalKg: 18.5, notes: "" },
+            { cowId: "3", date: "2025-06-13", morningKg: 5.0, noonKg: 3.5, eveningKg: 5.5, totalKg: 14.0, notes: "Slight fever" }
+        ];
+        
+        window.cows = cows;
+        window.milkRecords = milkRecords;
+        
+        function saveData() {
+            localStorage.setItem('dairy_cows_3x', JSON.stringify(cows));
+            localStorage.setItem('dairy_records_3x', JSON.stringify(milkRecords));
+        }
+        
+        function loadData() {
+            const savedCows = localStorage.getItem('dairy_cows_3x');
+            const savedRecords = localStorage.getItem('dairy_records_3x');
+            if (savedCows) cows = JSON.parse(savedCows);
+            if (savedRecords) milkRecords = JSON.parse(savedRecords);
+            window.cows = cows;
+            window.milkRecords = milkRecords;
+        }
+        
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `alert-toast bg-${type === 'success' ? 'green' : type === 'error' ? 'red' : 'blue'}-500 text-white px-6 py-3 rounded-lg shadow-lg flex items-center gap-3 mb-2`;
+            toast.innerHTML = `<i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle'}"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+        
+        function setCurrentDate() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('currentWeekRange').innerHTML = getWeekRange();
+            if (document.getElementById('entryDate')) document.getElementById('entryDate').value = today;
+            if (document.getElementById('weekSelector')) {
+                const year = new Date().getFullYear();
+                const week = getWeekNumber(new Date());
+                document.getElementById('weekSelector').value = `${year}-W${week.toString().padStart(2, '0')}`;
+            }
+        }
+        
+        function getWeekRange() {
+            const now = new Date();
+            const start = new Date(now);
+            start.setDate(now.getDate() - now.getDay() + (now.getDay() === 0 ? -6 : 1));
+            const end = new Date(start);
+            end.setDate(start.getDate() + 6);
+            return `${start.toLocaleDateString()} - ${end.toLocaleDateString()}`;
+        }
+        
+        function getWeekNumber(date) {
+            const d = new Date(date);
+            d.setHours(0, 0, 0, 0);
+            d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
+            const week1 = new Date(d.getFullYear(), 0, 4);
+            return 1 + Math.round(((d - week1) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
+        }
+        
+        function showPage(page) {
+            document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
+            document.getElementById(`${page}-page`).classList.remove('hidden');
+            document.querySelectorAll('.nav-tab').forEach(tab => {
+                tab.classList.remove('border-blue-500', 'text-blue-600');
+                tab.classList.add('text-gray-600');
+            });
+            document.getElementById(`tab-${page}`).classList.add('border-blue-500', 'text-blue-600');
+            
+            if (page === 'dashboard') refreshDashboard();
+            if (page === 'entry') refreshEntryForms();
+            if (page === 'weekly') loadWeeklyStats();
+            if (page === 'history') refreshCowSelectors();
+            if (page === 'cows') refreshCowsList();
+        }
+        
+        // DASHBOARD FUNCTIONS
+        function refreshDashboard() {
+            const today = new Date().toISOString().split('T')[0];
+            const todayRecords = milkRecords.filter(r => r.date === today);
+            
+            let morningTotal = 0, noonTotal = 0, eveningTotal = 0;
+            todayRecords.forEach(r => {
+                morningTotal += r.morningKg || 0;
+                noonTotal += r.noonKg || 0;
+                eveningTotal += r.eveningKg || 0;
+            });
+            const dailyTotal = morningTotal + noonTotal + eveningTotal;
+            
+            document.getElementById('morningTotal').innerHTML = morningTotal.toFixed(1);
+            document.getElementById('noonTotal').innerHTML = noonTotal.toFixed(1);
+            document.getElementById('eveningTotal').innerHTML = eveningTotal.toFixed(1);
+            document.getElementById('dailyTotal').innerHTML = dailyTotal.toFixed(1);
+            
+            const maxPossible = cows.filter(c => c.isActive).length * 30;
+            document.getElementById('morningProgress').style.width = `${(morningTotal / maxPossible * 100)}%`;
+            document.getElementById('noonProgress').style.width = `${(noonTotal / maxPossible * 100)}%`;
+            document.getElementById('eveningProgress').style.width = `${(eveningTotal / maxPossible * 100)}%`;
+            
+            const cowsMilked = todayRecords.length;
+            document.getElementById('cowsMilkedCount').innerHTML = cowsMilked;
+            document.getElementById('totalCowsCount').innerHTML = cows.filter(c => c.isActive).length;
+            document.getElementById('dailyAvg').innerHTML = cowsMilked > 0 ? (dailyTotal / cowsMilked).toFixed(1) : '0';
+            
+            if (todayRecords.length > 0) {
+                const topRecord = todayRecords.reduce((max, r) => r.totalKg > max.totalKg ? r : max, todayRecords[0]);
+                const topCow = cows.find(c => c.id === topRecord.cowId);
+                document.getElementById('topCowName').innerHTML = topCow?.name || '-';
+                document.getElementById('topCowYield').innerHTML = topRecord.totalKg.toFixed(1);
+            }
+            
+            const lowYield = todayRecords.filter(r => r.totalKg < 15);
+            const lowYieldHtml = lowYield.map(record => {
+                const cow = cows.find(c => c.id === record.cowId);
+                return `<div class="bg-red-50 rounded-lg p-3 flex justify-between items-center"><div><p class="font-semibold">${cow?.name} (${cow?.tagNumber})</p><p class="text-sm">${record.totalKg} kg today</p></div><i class="fas fa-exclamation-circle text-red-500 text-xl"></i></div>`;
+            }).join('');
+            document.getElementById('lowYieldAlerts').innerHTML = lowYield.length > 0 ? lowYieldHtml : '<p class="text-gray-500 text-center py-4">✅ All cows producing well</p>';
+            
+            drawWeeklyTrendChart();
+            drawSessionComparisonChart();
+        }
+        
+        let weeklyTrendChart, sessionComparisonChart;
+        
+        function drawWeeklyTrendChart() {
+            const last7Days = [];
+            for (let i = 6; i >= 0; i--) {
+                const date = new Date();
+                date.setDate(date.getDate() - i);
+                last7Days.push(date.toISOString().split('T')[0]);
+            }
+            
+            const dailyTotals = last7Days.map(date => {
+                const dayRecords = milkRecords.filter(r => r.date === date);
+                return dayRecords.reduce((sum, r) => sum + r.totalKg, 0);
+            });
+            
+            const ctx = document.getElementById('weeklyTrendChart').getContext('2d');
+            if (weeklyTrendChart) weeklyTrendChart.destroy();
+            weeklyTrendChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: last7Days.map(d => new Date(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })),
+                    datasets: [{ label: 'Total Milk (kg)', data: dailyTotals, borderColor: 'rgb(59, 130, 246)', backgroundColor: 'rgba(59, 130, 246, 0.1)', tension: 0.4, fill: true }]
+                },
+                options: { responsive: true, maintainAspectRatio: true }
+            });
+        }
+        
+        function drawSessionComparisonChart() {
+            const today = new Date().toISOString().split('T')[0];
+            const todayRecords = milkRecords.filter(r => r.date === today);
+            let morningTotal = 0, noonTotal = 0, eveningTotal = 0;
+            todayRecords.forEach(r => {
+                morningTotal += r.morningKg || 0;
+                noonTotal += r.noonKg || 0;
+                eveningTotal += r.eveningKg || 0;
+            });
+            
+            const ctx = document.getElementById('sessionComparisonChart').getContext('2d');
+            if (sessionComparisonChart) sessionComparisonChart.destroy();
+            sessionComparisonChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Morning (5AM)', 'Noon (12PM)', 'Evening (7PM)'],
+                    datasets: [{ label: 'Milk Production (kg)', data: [morningTotal, noonTotal, eveningTotal], backgroundColor: ['#f093fb', '#4facfe', '#43e97b'], borderRadius: 10 }]
+                },
+                options: { responsive: true, maintainAspectRatio: true }
+            });
+        }
+        
+        // MILK ENTRY FUNCTIONS
+        function refreshEntryForms() {
+            const select = document.getElementById('entryCowSelect');
+            select.innerHTML = '<option value="">Select a cow...</option>' + cows.filter(c => c.isActive).map(cow => `<option value="${cow.id}">${cow.name} (${cow.tagNumber})</option>`).join('');
+            
+            const batchTable = document.getElementById('batchEntryTable');
+            batchTable.innerHTML = cows.filter(c => c.isActive).map(cow => `
+                <tr class="border-b border-gray-200">
+                    <td class="px-4 py-3 font-medium">${cow.name} (${cow.tagNumber})</td>
+                    <td class="px-4 py-3"><input type="number" id="batch_morning_${cow.id}" step="0.5" class="w-24 px-3 py-1 border rounded" placeholder="kg"></td>
+                    <td class="px-4 py-3"><input type="number" id="batch_noon_${cow.id}" step="0.5" class="w-24 px-3 py-1 border rounded" placeholder="kg"></td>
+                    <td class="px-4 py-3"><input type="number" id="batch_evening_${cow.id}" step="0.5" class="w-24 px-3 py-1 border rounded" placeholder="kg"></td>
+                 </tr>
+            `).join('');
+        }
+        
+        async function saveMilkRecord() {
+            const cowId = document.getElementById('entryCowSelect').value;
+            const date = document.getElementById('entryDate').value;
+            const morningKg = parseFloat(document.getElementById('morningKg').value) || 0;
+            const noonKg = parseFloat(document.getElementById('noonKg').value) || 0;
+            const eveningKg = parseFloat(document.getElementById('eveningKg').value) || 0;
+            const notes = document.getElementById('entryNotes').value;
+            
+            if (!cowId) { showToast('Select a cow', 'error'); return; }
+            if (morningKg === 0 && noonKg === 0 && eveningKg === 0) { showToast('Enter at least one milking value', 'error'); return; }
+            
+            const totalKg = morningKg + noonKg + eveningKg;
+            const existingIndex = milkRecords.findIndex(r => r.cowId === cowId && r.date === date);
+            const newRecord = { cowId, date, morningKg, noonKg, eveningKg, totalKg, notes };
+            
+            if (existingIndex !== -1) milkRecords[existingIndex] = newRecord;
+            else milkRecords.push(newRecord);
+            
+            saveData();
+            
+            // Save to Firebase if connected
+            if (window.saveMilkRecordToFirebase) {
+                await window.saveMilkRecordToFirebase(newRecord);
+            }
+            
+            clearEntryForm();
+            refreshDashboard();
+            showToast(`Saved ${totalKg}kg for ${cows.find(c => c.id === cowId)?.name}`, 'success');
+        }
+        
+        async function saveBatchMilk() {
+            const date = document.getElementById('entryDate').value;
+            if (!date) { showToast('Select a date', 'error'); return; }
+            
+            let savedCount = 0;
+            for (const cow of cows.filter(c => c.isActive)) {
+                const morningKg = parseFloat(document.getElementById(`batch_morning_${cow.id}`).value) || 0;
+                const noonKg = parseFloat(document.getElementById(`batch_noon_${cow.id}`).value) || 0;
+                const eveningKg = parseFloat(document.getElementById(`batch_evening_${cow.id}`).value) || 0;
+                
+                if (morningKg > 0 || noonKg > 0 || eveningKg > 0) {
+                    const totalKg = morningKg + noonKg + eveningKg;
+                    const existingIndex = milkRecords.findIndex(r => r.cowId === cow.id && r.date === date);
+                    const newRecord = { cowId: cow.id, date, morningKg, noonKg, eveningKg, totalKg, notes: '' };
+                    if (existingIndex !== -1) milkRecords[existingIndex] = newRecord;
+                    else milkRecords.push(newRecord);
+                    
+                    // Save to Firebase if connected
+                    if (window.saveMilkRecordToFirebase) {
+                        await window.saveMilkRecordToFirebase(newRecord);
+                    }
+                    savedCount++;
+                }
+            }
+            
+            if (savedCount > 0) {
+                saveData();
+                showToast(`Saved ${savedCount} cow records!`, 'success');
+                refreshEntryForms();
+                refreshDashboard();
+            } else {
+                showToast('No milk data entered', 'error');
+            }
+        }
+        
+        function clearEntryForm() {
+            document.getElementById('entryCowSelect').value = '';
+            document.getElementById('morningKg').value = '';
+            document.getElementById('noonKg').value = '';
+            document.getElementById('eveningKg').value = '';
+            document.getElementById('entryNotes').value = '';
+        }
+        
+        // WEEKLY STATS FUNCTIONS
+        let weeklyBarChart, weeklyPieChart;
+        
+        function loadWeeklyStats() {
+            const weekValue = document.getElementById('weekSelector').value;
+            if (!weekValue) return;
+            
+            const [year, week] = weekValue.split('-W');
+            const weekStart = getDateOfISOWeek(parseInt(week), parseInt(year));
+            const weekEnd = new Date(weekStart);
+            weekEnd.setDate(weekStart.getDate() + 6);
+            
+            const weekRecords = milkRecords.filter(r => {
+                const recordDate = new Date(r.date);
+                return recordDate >= weekStart && recordDate <= weekEnd;
+            });
+            
+            const weeklyTotal = weekRecords.reduce((sum, r) => sum + r.totalKg, 0);
+            const dailyAvg = weeklyTotal / 7;
+            document.getElementById('weeklyTotal').innerHTML = weeklyTotal.toFixed(1);
+            document.getElementById('weeklyDailyAvg').innerHTML = dailyAvg.toFixed(1);
+            
+            const dailyMap = new Map();
+            weekRecords.forEach(r => {
+                const existing = dailyMap.get(r.date) || 0;
+                dailyMap.set(r.date, existing + r.totalKg);
+            });
+            
+            let bestDay = '', bestAmount = 0;
+            dailyMap.forEach((amount, date) => {
+                if (amount > bestAmount) { bestAmount = amount; bestDay = date; }
+            });
+            document.getElementById('weeklyBestDay').innerHTML = bestDay ? new Date(bestDay).toLocaleDateString() : '-';
+            document.getElementById('weeklyBestAmount').innerHTML = `${bestAmount.toFixed(1)} kg`;
+            
+            const prevWeekStart = new Date(weekStart);
+            prevWeekStart.setDate(prevWeekStart.getDate() - 7);
+            const prevWeekEnd = new Date(weekEnd);
+            prevWeekEnd.setDate(prevWeekEnd.getDate() - 7);
+            const prevWeekRecords = milkRecords.filter(r => {
+                const recordDate = new Date(r.date);
+                return recordDate >= prevWeekStart && recordDate <= prevWeekEnd;
+            });
+            const prevWeeklyTotal = prevWeekRecords.reduce((sum, r) => sum + r.totalKg, 0);
+            const changePercent = prevWeeklyTotal > 0 ? ((weeklyTotal - prevWeeklyTotal) / prevWeeklyTotal * 100).toFixed(1) : 0;
+            document.getElementById('weeklyChange').innerHTML = `${changePercent > 0 ? '+' : ''}${changePercent}%`;
+            document.getElementById('weeklyChange').style.color = changePercent >= 0 ? '#22c55e' : '#ef4444';
+            
+            drawWeeklyBarChart(weekStart, weekEnd);
+            drawWeeklyPieChart(weekRecords);
+            loadTopCowsForWeek(weekRecords);
+        }
+        
+        function getDateOfISOWeek(week, year) {
+            const simple = new Date(year, 0, 1 + (week - 1) * 7);
+            const dow = simple.getDay();
+            const ISOweekStart = simple;
+            if (dow <= 4) ISOweekStart.setDate(simple.getDate() - simple.getDay() + 1);
+            else ISOweekStart.setDate(simple.getDate() + 8 - simple.getDay());
+            return ISOweekStart;
+        }
+        
+        function drawWeeklyBarChart(weekStart, weekEnd) {
+            const days = [];
+            const dailyTotals = [];
+            for (let d = new Date(weekStart); d <= weekEnd; d.setDate(d.getDate() + 1)) {
+                const dateStr = d.toISOString().split('T')[0];
+                days.push(dateStr);
+                const dayTotal = milkRecords.filter(r => r.date === dateStr).reduce((sum, r) => sum + r.totalKg, 0);
+                dailyTotals.push(dayTotal);
+            }
+            
+            const ctx = document.getElementById('weeklyBarChart').getContext('2d');
+            if (weeklyBarChart) weeklyBarChart.destroy();
+            weeklyBarChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: days.map(d => new Date(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })),
+                    datasets: [{ label: 'Milk Production (kg)', data: dailyTotals, backgroundColor: 'rgba(139, 92, 246, 0.6)', borderRadius: 10 }]
+                },
+                options: { responsive: true, maintainAspectRatio: true }
+            });
+        }
+        
+        function drawWeeklyPieChart(weekRecords) {
+            let morningTotal = 0, noonTotal = 0, eveningTotal = 0;
+            weekRecords.forEach(r => {
+                morningTotal += r.morningKg || 0;
+                noonTotal += r.noonKg || 0;
+                eveningTotal += r.eveningKg || 0;
+            });
+            
+            const ctx = document.getElementById('weeklyPieChart').getContext('2d');
+            if (weeklyPieChart) weeklyPieChart.destroy();
+            weeklyPieChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: ['Morning (5AM)', 'Noon (12PM)', 'Evening (7PM)'],
+                    datasets: [{ data: [morningTotal, noonTotal, eveningTotal], backgroundColor: ['#f093fb', '#4facfe', '#43e97b'] }]
+                },
+                options: { responsive: true, maintainAspectRatio: true }
+            });
+        }
+        
+        function loadTopCowsForWeek(weekRecords) {
+            const cowTotals = new Map();
+            weekRecords.forEach(r => {
+                const existing = cowTotals.get(r.cowId) || { total: 0, count: 0 };
+                existing.total += r.totalKg;
+                existing.count++;
+                cowTotals.set(r.cowId, existing);
+            });
+            
+            const sorted = Array.from(cowTotals.entries()).map(([cowId, data]) => ({ cowId, total: data.total, avg: data.total / data.count })).sort((a, b) => b.total - a.total).slice(0, 10);
+            
+            const tbody = document.getElementById('topCowsTable');
+            tbody.innerHTML = sorted.map((item, idx) => {
+                const cow = cows.find(c => c.id === item.cowId);
+                return `<tr class="border-b"><td class="px-4 py-3">${idx + 1}</td><td class="px-4 py-3 font-semibold">${cow?.name || 'Unknown'}</td><td class="px-4 py-3">${cow?.tagNumber || '-'}</td><td class="px-4 py-3">${item.total.toFixed(1)} kg</td><td class="px-4 py-3">${item.avg.toFixed(1)} kg/day</td></tr>`;
+            }).join('');
+        }
+        
+        // COW HISTORY FUNCTIONS
+        let cowHistoryChart;
+        
+        function refreshCowSelectors() {
+            const select = document.getElementById('historyCowSelect');
+            select.innerHTML = '<option value="">Choose a cow...</option>' + cows.map(cow => `<option value="${cow.id}">${cow.name} (${cow.tagNumber})</option>`).join('');
+            select.onchange = () => { if (select.value) showCowHistory(select.value); };
+        }
+        
+        function showCowHistory(cowId) {
+            const cow = cows.find(c => c.id === cowId);
+            const cowRecords = milkRecords.filter(r => r.cowId === cowId).sort((a, b) => a.date.localeCompare(b.date));
+            const last30Days = cowRecords.slice(-30);
+            
+            const historyHtml = `
+                <div class="mt-6">
+                    <div class="bg-gradient-to-r from-purple-50 to-blue-50 rounded-lg p-4 mb-6">
+                        <h3 class="text-xl font-bold">${cow.name} (${cow.tagNumber})</h3>
+                        <p>Born: ${cow.birthDate || 'N/A'} | Status: ${cow.isActive ? 'Active' : 'Inactive'}</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4 mb-6">
+                        <div class="bg-green-50 p-4 text-center rounded"><p class="text-gray-600">Average Daily</p><p class="text-2xl font-bold text-green-600">${(cowRecords.reduce((sum, r) => sum + r.totalKg, 0) / (cowRecords.length || 1)).toFixed(1)} kg</p></div>
+                        <div class="bg-blue-50 p-4 text-center rounded"><p class="text-gray-600">Total Produced</p><p class="text-2xl font-bold text-blue-600">${cowRecords.reduce((sum, r) => sum + r.totalKg, 0).toFixed(0)} kg</p></div>
+                    </div>
+                    <canvas id="cowHistoryChart" height="200"></canvas>
+                    <div class="overflow-x-auto mt-6">
+                        <table class="min-w-full border"><thead class="bg-gray-50"><tr><th class="px-4 py-2">Date</th><th class="px-4 py-2">🌅 AM</th><th class="px-4 py-2">☀️ Noon</th><th class="px-4 py-2">🌙 PM</th><th class="px-4 py-2">Total</th></tr></thead><tbody>
+                            ${last30Days.reverse().map(r => `<tr><td class="px-4 py-2">${r.date}</td><td class="px-4 py-2">${r.morningKg||0}</td><td class="px-4 py-2">${r.noonKg||0}</td><td class="px-4 py-2">${r.eveningKg||0}</td><td class="px-4 py-2 font-bold">${r.totalKg}</td></tr>`).join('')}
+                        </tbody></table>
+                    </div>
+                </div>
+            `;
+            
+            document.getElementById('cowHistoryDisplay').innerHTML = historyHtml;
+            
+            const ctx = document.getElementById('cowHistoryChart').getContext('2d');
+            if (cowHistoryChart) cowHistoryChart.destroy();
+            cowHistoryChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: cowRecords.slice(-30).map(r => r.date),
+                    datasets: [{ label: 'Daily Milk (kg)', data: cowRecords.slice(-30).map(r => r.totalKg), borderColor: 'rgb(139, 92, 246)', tension: 0.4, fill: true }]
+                },
+                options: { responsive: true }
+            });
+        }
+        
+        // MANAGE COWS FUNCTIONS
+        function refreshCowsList() {
+            const tbody = document.getElementById('cowsList');
+            tbody.innerHTML = cows.map(cow => `
+                <tr class="border-b">
+                    <td class="px-4 py-3">${cow.tagNumber}</td>
+                    <td class="px-4 py-3 font-medium">${cow.name}</td>
+                    <td class="px-4 py-3">${cow.birthDate || 'N/A'}</td>
+                    <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs ${cow.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">${cow.isActive ? 'Active' : 'Inactive'}</span></td>
+                    <td class="px-4 py-3"><button onclick="toggleCowStatus('${cow.id}')" class="text-blue-600 mr-2"><i class="fas fa-${cow.isActive ? 'toggle-on' : 'toggle-off'}"></i></button><button onclick="deleteCow('${cow.id}')" class="text-red-600"><i class="fas fa-trash"></i></button></td>
+                </tr>
+            `).join('');
+        }
+        
+        async function addNewCow() {
+            const name = document.getElementById('newCowName').value.trim();
+            const tagNumber = document.getElementById('newCowTag').value.trim();
+            const birthDate = document.getElementById('newCowBirth').value;
+            if (!name || !tagNumber) { showToast('Enter name and tag', 'error'); return; }
+            
+            const newCow = { id: Date.now().toString(), name, tagNumber, birthDate, isActive: true };
+            cows.push(newCow);
+            saveData();
+            
+            // Save to Firebase if connected
+            if (window.saveCowToFirebase) {
+                await window.saveCowToFirebase(newCow);
+            }
+            
+            refreshCowsList();
+            refreshEntryForms();
+            refreshCowSelectors();
+            showToast(`Added ${name}`, 'success');
+            document.getElementById('newCowName').value = '';
+            document.getElementById('newCowTag').value = '';
+            document.getElementById('newCowBirth').value = '';
+        }
+        
+        async function toggleCowStatus(cowId) {
+            const cow = cows.find(c => c.id === cowId);
+            if (cow) { 
+                cow.isActive = !cow.isActive; 
+                saveData();
+                
+                // Save to Firebase if connected
+                if (window.saveCowToFirebase) {
+                    await window.saveCowToFirebase(cow);
+                }
+                
+                refreshCowsList(); 
+                refreshEntryForms(); 
+                refreshCowSelectors(); 
+                showToast(`${cow.name} ${cow.isActive ? 'activated' : 'deactivated'}`, 'success');
+            }
+        }
+        
+        async function deleteCow(cowId) {
+            if (confirm('Delete this cow and all records?')) {
+                cows = cows.filter(c => c.id !== cowId);
+                milkRecords = milkRecords.filter(r => r.cowId !== cowId);
+                saveData();
+                refreshCowsList();
+                refreshEntryForms();
+                refreshCowSelectors();
+                refreshDashboard();
+                showToast('Cow removed', 'success');
+            }
+        }
+        
+        // Add sync buttons to UI (floating action buttons)
+        function addSyncButtons() {
+            const container = document.createElement('div');
+            container.className = 'fixed bottom-20 right-4 z-50 space-y-2';
+            container.innerHTML = `
+                <button onclick="window.syncToFirebase && window.syncToFirebase()" class="bg-blue-600 text-white p-3 rounded-full shadow-lg hover:bg-blue-700 transition" title="Sync to Cloud">
+                    <i class="fas fa-cloud-upload-alt"></i>
+                </button>
+                <button onclick="window.loadFromFirebase && window.loadFromFirebase()" class="bg-green-600 text-white p-3 rounded-full shadow-lg hover:bg-green-700 transition" title="Load from Cloud">
+                    <i class="fas fa-cloud-download-alt"></i>
+                </button>
+            `;
+            document.body.appendChild(container);
+        }
+        
+        // INITIALIZATION
+        function init() {
+            loadData();
+            setCurrentDate();
+            refreshDashboard();
+            refreshEntryForms();
+            refreshCowSelectors();
+            refreshCowsList();
+            showPage('dashboard');
+            addSyncButtons();
+            console.log("✅ App fully loaded with Firebase support!");
+        }
+        
+        // Make functions global
+        window.showPage = showPage;
+        window.saveMilkRecord = saveMilkRecord;
+        window.saveBatchMilk = saveBatchMilk;
+        window.clearEntryForm = clearEntryForm;
+        window.loadWeeklyStats = loadWeeklyStats;
+        window.addNewCow = addNewCow;
+        window.toggleCowStatus = toggleCowStatus;
+        window.deleteCow = deleteCow;
+        
+        init();
+    </script>
+</body>
+</html>
